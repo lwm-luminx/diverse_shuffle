@@ -2,6 +2,25 @@
 
 module DiverseShuffle
   module Engine
+    module Checks # :nodoc:
+      private
+
+      def not_nan(value, name)
+        number = Float(value)
+        raise ArgumentError, "#{name} must not be NaN" if number.nan?
+
+        number
+      end
+
+      def at_least(value, floor, name)
+        number = Integer(value)
+        raise ArgumentError, "#{name} must be at least #{floor}" if number < floor
+
+        number
+      end
+    end
+    private_constant :Checks
+
     # A rule over measured vectors: how far apart two tracks are, from the distances you give for pairs of tracks
     # (cosine distance from your vector store, say). A pair with no distance is unknown.
     #
@@ -12,12 +31,14 @@ module DiverseShuffle
     # - pairs: [track, track, distance] triples, track indexes into Pool#tracks. A pair given one way counts both ways;
     #   given both ways, each way keeps its own distance. A track is 0.0 from itself.
     class VectorRule
+      include Checks
+
       attr_reader :weight, :min_distance, :pairs
 
       def initialize(weight:, pairs:, min_distance: nil)
-        @weight = Float(weight)
-        @min_distance = min_distance && Float(min_distance)
-        @pairs = pairs
+        @weight = not_nan(weight, 'weight')
+        @min_distance = min_distance && not_nan(min_distance, 'min_distance')
+        @pairs = pairs.map { |a, b, distance| [a, b, not_nan(distance, 'distance')] }
       end
 
       def vector? = true
@@ -43,10 +64,12 @@ module DiverseShuffle
     # - values: per track, one list of value ids per key (values you number yourself: equal ids are equal values), or
     #   nil for a track with no attributes at all. A key with no values never matches.
     class MatchRule
+      include Checks
+
       attr_reader :weight, :max_same_in_window, :min_gap, :values
 
       def initialize(weight:, values:, max_same_in_window: nil, min_gap: nil)
-        @weight = Float(weight)
+        @weight = not_nan(weight, 'weight')
         @max_same_in_window = max_same_in_window && Integer(max_same_in_window)
         @min_gap = min_gap && Integer(min_gap)
         raise ArgumentError, 'max_same_in_window must not be negative' if @max_same_in_window&.negative?
@@ -78,23 +101,16 @@ module DiverseShuffle
     #   randomness.
     # - dpp_batch: :dpp picks spread-out sets of this many songs.
     Settings = Data.define(:window, :compare, :loosen_steps, :loosen_factor, :mmr_k, :mmr_jitter, :dpp_batch) do
+      include Checks
+
       def initialize(window: 3, compare: :window, loosen_steps: 3, loosen_factor: 0.75, mmr_k: 8, mmr_jitter: 0.15,
                      dpp_batch: 8)
         compare = compare.to_sym
         raise ArgumentError, 'compare must be :window or :previous' unless %i[window previous].include?(compare)
 
         super(window: at_least(window, 0, 'window'), compare:, loosen_steps: at_least(loosen_steps, 0, 'loosen_steps'),
-              loosen_factor: Float(loosen_factor), mmr_k: at_least(mmr_k, 1, 'mmr_k'), mmr_jitter: Float(mmr_jitter),
-              dpp_batch: at_least(dpp_batch, 1, 'dpp_batch'))
-      end
-
-      private
-
-      def at_least(value, floor, name)
-        value = Integer(value)
-        raise ArgumentError, "#{name} must be at least #{floor}" if value < floor
-
-        value
+              loosen_factor: not_nan(loosen_factor, 'loosen_factor'), mmr_k: at_least(mmr_k, 1, 'mmr_k'),
+              mmr_jitter: not_nan(mmr_jitter, 'mmr_jitter'), dpp_batch: at_least(dpp_batch, 1, 'dpp_batch'))
       end
     end
 
@@ -110,6 +126,8 @@ module DiverseShuffle
       def initialize(songs:, tracks:, rules:)
         @songs = songs.map { |track| track && Integer(track) }
         @tracks = Integer(tracks)
+        raise ArgumentError, 'tracks must not be negative' if @tracks.negative?
+
         @rules = rules
         check!
       end
