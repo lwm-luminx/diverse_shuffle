@@ -16,9 +16,11 @@ Gem::Specification.new do |spec|
   spec.license = 'MIT'
   spec.required_ruby_version = '>= 3.4'
   spec.metadata = {
-    'homepage_uri' => spec.homepage,
+    'homepage_uri' => 'https://lwm-luminx.github.io/diverse_shuffle/',
+    'documentation_uri' => 'https://lwm-luminx.github.io/diverse_shuffle/',
     'source_code_uri' => spec.homepage,
     'changelog_uri' => "#{spec.homepage}/blob/main/CHANGELOG.md",
+    'bug_tracker_uri' => "#{spec.homepage}/issues",
     'rubygems_mfa_required' => 'true'
   }
 
