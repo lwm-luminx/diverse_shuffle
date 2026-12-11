@@ -99,7 +99,8 @@ pub(crate) fn has_uniform_keys(values: &[Option<Vec<Vec<i64>>>]) -> bool {
 
 impl Rule {
     pub fn vector(weight: f64, min_distance: Option<f64>, tracks: usize, pairs: &[(usize, usize, f64)]) -> Self {
-        let mut matrix = vec![None; tracks * tracks];
+        let cells = tracks.checked_mul(tracks).expect("track matrix size overflow");
+        let mut matrix = vec![None; cells];
         for &(a, b, distance) in pairs {
             matrix[a * tracks + b] = Some(distance);
             matrix[b * tracks + a].get_or_insert(distance);
