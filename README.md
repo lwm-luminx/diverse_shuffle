@@ -1,5 +1,10 @@
 # diverse_shuffle
 
+[![CI](https://github.com/lwm-luminx/diverse_shuffle/actions/workflows/ci.yml/badge.svg)](https://github.com/lwm-luminx/diverse_shuffle/actions/workflows/ci.yml)
+[![Gem Version](https://img.shields.io/gem/v/diverse_shuffle.svg)](https://rubygems.org/gems/diverse_shuffle)
+[![Docs](https://img.shields.io/badge/docs-lwm--luminx.github.io-b45309)](https://lwm-luminx.github.io/diverse_shuffle/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A seeded shuffle where neighbouring songs aren't too alike. You give it songs, how far apart pairs of tracks are
 (cosine distances from your vector store, say) and which attributes they share (voice, era, show), plus hard rules
 over those: how far a song must be from the songs just before it, how many of the window may share an attribute,
