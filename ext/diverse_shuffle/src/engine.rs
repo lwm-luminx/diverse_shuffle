@@ -92,6 +92,11 @@ pub struct Rule {
     pub kind: RuleKind,
 }
 
+pub(crate) fn has_uniform_keys(values: &[Option<Vec<Vec<i64>>>]) -> bool {
+    let mut counts = values.iter().flatten().map(Vec::len);
+    counts.next().is_none_or(|first| counts.all(|count| count == first))
+}
+
 impl Rule {
     pub fn vector(weight: f64, min_distance: Option<f64>, tracks: usize, pairs: &[(usize, usize, f64)]) -> Self {
         let mut matrix = vec![None; tracks * tracks];
@@ -108,6 +113,7 @@ impl Rule {
         min_gap: Option<i64>,
         values: Vec<Option<Vec<Vec<i64>>>>,
     ) -> Self {
+        assert!(has_uniform_keys(&values), "every track of a MatchRule needs the same keys");
         Rule { weight, min_distance: None, max_same_in_window, min_gap, kind: RuleKind::Match { values } }
     }
 
@@ -194,6 +200,8 @@ impl<'a> Engine<'a> {
         settings: &'a Settings,
         seed: &[u8],
     ) -> Self {
+        assert!(settings.mmr_k >= 1, "mmr_k must be at least 1");
+        assert!(settings.dpp_batch >= 1, "dpp_batch must be at least 1");
         let levels = (0..=settings.loosen_steps)
             .map(|level| {
                 rules.iter().map(|rule| Limits::loosened(rule, level as i64, settings.loosen_factor)).collect()
@@ -203,10 +211,14 @@ impl<'a> Engine<'a> {
             .iter()
             .map(|rule| match &rule.kind {
                 RuleKind::Vector { .. } => Vec::new(),
-                RuleKind::Match { values } => values
-                    .iter()
-                    .map(|keys| keys.as_ref().is_some_and(|keys| keys.iter().all(|ids| !ids.is_empty())))
-                    .collect(),
+                RuleKind::Match { values } => {
+                    assert_eq!(values.len(), tracks, "a MatchRule needs values for every track");
+                    assert!(has_uniform_keys(values), "every track of a MatchRule needs the same keys");
+                    values
+                        .iter()
+                        .map(|keys| keys.as_ref().is_some_and(|keys| keys.iter().all(|ids| !ids.is_empty())))
+                        .collect()
+                }
             })
             .collect();
         let same =
@@ -516,6 +528,18 @@ fn last(items: &[usize], count: usize) -> &[usize] {
 mod tests {
     use super::*;
 
+    fn default_settings() -> Settings {
+        Settings {
+            window: 3,
+            compare_previous: false,
+            loosen_steps: 3,
+            loosen_factor: 0.75,
+            mmr_k: 8,
+            mmr_jitter: 0.15,
+            dpp_batch: 8,
+        }
+    }
+
     #[test]
     fn draws_the_same_numbers_as_the_ruby_rng() {
         let mut rng = Rng::new(b"tuesday");
@@ -523,6 +547,8 @@ mod tests {
         let draws = [rng.next_u64(), rng.next_u64(), rng.next_u64()];
         assert_eq!(draws, [6_811_858_127_315_413_288, 90_594_298_792_728_333, 16_529_718_079_305_056_522]);
         assert_eq!(Rng::new(b"").next_u64(), 14_087_677_454_934_409_008);
+        assert_ne!(Rng::new(b"a\0b").next_u64(), Rng::new(b"a").next_u64());
+        assert_ne!(Rng::new(&[0xff, 0x00, 0xfe]).next_u64(), Rng::new(&[0xff]).next_u64());
     }
 
     #[test]
@@ -530,6 +556,85 @@ mod tests {
         assert_eq!(ruby_sum([0.1, 0.2, 0.3]), 0.6);
         assert_eq!(ruby_sum(std::iter::empty()), 0.0);
         assert_eq!(ruby_sum([3.0, 1e100, -1e100]), 3.0);
+        assert!(ruby_sum([f64::NAN, 1.0]).is_nan());
+        assert!(ruby_sum([1.0, f64::NAN, f64::INFINITY]).is_nan());
+        assert_eq!(ruby_sum([f64::INFINITY, 1.0]), f64::INFINITY);
+        assert_eq!(ruby_sum([f64::NEG_INFINITY, 1.0]), f64::NEG_INFINITY);
+        assert!(ruby_sum([f64::INFINITY, f64::NEG_INFINITY]).is_nan());
+        assert!(ruby_sum([f64::NEG_INFINITY, f64::INFINITY]).is_nan());
+        assert!(ruby_sum([1e308, 1e308]).is_nan());
+        assert_eq!(ruby_sum([0.1, 0.2, f64::INFINITY]), f64::INFINITY);
+    }
+
+    #[test]
+    #[should_panic(expected = "mmr_k must be at least 1")]
+    fn rejects_zero_mmr_k() {
+        let settings = Settings { mmr_k: 0, ..default_settings() };
+        let _ = Engine::new(&[Some(0)], 1, &[], &settings, b"s");
+    }
+
+    #[test]
+    #[should_panic(expected = "dpp_batch must be at least 1")]
+    fn rejects_zero_dpp_batch() {
+        let settings = Settings { dpp_batch: 0, ..default_settings() };
+        let _ = Engine::new(&[Some(0)], 1, &[], &settings, b"s");
+    }
+
+    #[test]
+    #[should_panic(expected = "every track of a MatchRule needs the same keys")]
+    fn rejects_uneven_match_rule_keys() {
+        let _ = Rule::matching(1.0, Some(1), None, vec![Some(vec![vec![1]]), Some(vec![vec![1], vec![2]])]);
+    }
+
+    #[test]
+    #[should_panic(expected = "a MatchRule needs values for every track")]
+    fn rejects_wrong_match_rule_track_count() {
+        let rule = Rule {
+            weight: 1.0,
+            min_distance: None,
+            max_same_in_window: Some(1),
+            min_gap: None,
+            kind: RuleKind::Match { values: vec![Some(vec![vec![1]])] },
+        };
+        let settings = default_settings();
+        let _ = Engine::new(&[Some(0)], 2, &[rule], &settings, b"s");
+    }
+
+    #[test]
+    fn dpp_falls_back_to_fill_when_kernel_rank_exhausts() {
+        let songs = [Some(0), Some(0), Some(0), Some(1), Some(1), Some(1)];
+        let rules = [Rule::vector(1.0, None, 2, &[(0, 1, 1.0)])];
+        let settings = Settings { mmr_jitter: 0.0, dpp_batch: 6, ..default_settings() };
+        let mut engine = Engine::new(&songs, 2, &rules, &settings, b"rank");
+        assert_eq!(engine.dpp_pick(&[0, 1, 2, 3, 4, 5], 6), vec![0, 3, 1, 2, 4, 5]);
+
+        let placements = Engine::new(&songs, 2, &rules, &settings, b"rank").place(Mode::Dpp);
+        let mut placed: Vec<usize> = placements.iter().map(|p| p.song).collect();
+        placed.sort_unstable();
+        assert_eq!(placed, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn handles_negative_weights_zero_total_blend_and_negative_jitter() {
+        let songs = [Some(0), Some(1), Some(2), Some(0), None];
+        let canceling = [
+            Rule::vector(1.0, None, 3, &[(0, 1, 0.2), (0, 2, 0.8), (1, 2, 0.5)]),
+            Rule::vector(-1.0, None, 3, &[(0, 1, 0.9), (0, 2, 0.1), (1, 2, 0.4)]),
+        ];
+        let settings = Settings { mmr_jitter: -0.25, dpp_batch: 4, ..default_settings() };
+        let mut engine = Engine::new(&songs, 3, &canceling, &settings, b"neg");
+        assert_eq!(engine.pair_distance(0, 1), UNKNOWN);
+
+        let net_negative = [
+            Rule::vector(-2.0, Some(0.1), 3, &[(0, 1, 0.2), (0, 2, 0.8), (1, 2, 0.5)]),
+            Rule::matching(1.0, Some(1), None, vec![Some(vec![vec![1]]), Some(vec![vec![2]]), Some(vec![vec![1]])]),
+        ];
+        for mode in [Mode::Greedy, Mode::Mmr, Mode::Dpp] {
+            let placements = Engine::new(&songs, 3, &net_negative, &settings, b"neg").place(mode);
+            let mut placed: Vec<usize> = placements.iter().map(|p| p.song).collect();
+            placed.sort_unstable();
+            assert_eq!(placed, vec![0, 1, 2, 3, 4]);
+        }
     }
 
     #[test]
@@ -541,15 +646,7 @@ mod tests {
             Rule::vector(1.0, Some(0.3), 5, &pairs),
             Rule::matching(0.5, Some(1), Some(2), (0..5).map(|t| Some(vec![vec![t as i64 % 2]])).collect()),
         ];
-        let settings = Settings {
-            window: 3,
-            compare_previous: false,
-            loosen_steps: 3,
-            loosen_factor: 0.75,
-            mmr_k: 8,
-            mmr_jitter: 0.15,
-            dpp_batch: 8,
-        };
+        let settings = default_settings();
         for mode in [Mode::Greedy, Mode::Mmr, Mode::Dpp] {
             let placements = Engine::new(&songs, 5, &rules, &settings, b"seed").place(mode);
             let mut placed: Vec<usize> = placements.iter().map(|p| p.song).collect();

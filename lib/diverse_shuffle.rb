@@ -70,17 +70,21 @@ module DiverseShuffle
 
     def self.native_rule(rule)
       if rule.vector?
-        [0, rule.weight, rule.min_distance || Float::NAN, -1, -1, rule.pairs.map { |a, b, d| [a, b, Float(d)] }, []]
+        [0, rule.weight, rule.min_distance, -1, -1, rule.pairs.map { |a, b, d| [a, b, Float(d)] }, []]
       else
-        [1, rule.weight, Float::NAN, rule.max_same_in_window || -1, rule.min_gap || -1, [],
-         rule.values]
+        [1, rule.weight, nil, rule.max_same_in_window || -1, rule.min_gap || -1, [], intern_values(rule.values)]
       end
+    end
+
+    def self.intern_values(values)
+      ids = Hash.new { |found, value| found[value] = found.size }
+      values.map { |track| track&.map { |key| key.map { |value| ids[value] } } }
     end
 
     def self.native_settings(settings)
       [settings.window, settings.compare == :previous, settings.loosen_steps, settings.loosen_factor,
        settings.mmr_k, settings.mmr_jitter, settings.dpp_batch]
     end
-    private_class_method :native_place, :native_rule, :native_settings
+    private_class_method :native_place, :native_rule, :intern_values, :native_settings
   end
 end
