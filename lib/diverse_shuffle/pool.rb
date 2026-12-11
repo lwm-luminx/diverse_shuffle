@@ -2,6 +2,11 @@
 
 module DiverseShuffle
   module Engine
+    MAX_TRACKS = 4096
+    MAX_SONGS = 4096
+    MAX_RULES = 64
+    MAX_LOOSEN_STEPS = 256
+
     module Checks # :nodoc:
       private
 
@@ -15,6 +20,13 @@ module DiverseShuffle
       def at_least(value, floor, name)
         number = Integer(value)
         raise ArgumentError, "#{name} must be at least #{floor}" if number < floor
+
+        number
+      end
+
+      def between_bounds(value, floor, ceiling, name)
+        number = at_least(value, floor, name)
+        raise ArgumentError, "#{name} must be at most #{ceiling}" if number > ceiling
 
         number
       end
@@ -108,7 +120,8 @@ module DiverseShuffle
         compare = compare.to_sym
         raise ArgumentError, 'compare must be :window or :previous' unless %i[window previous].include?(compare)
 
-        super(window: at_least(window, 0, 'window'), compare:, loosen_steps: at_least(loosen_steps, 0, 'loosen_steps'),
+        steps = between_bounds(loosen_steps, 0, MAX_LOOSEN_STEPS, 'loosen_steps')
+        super(window: at_least(window, 0, 'window'), compare:, loosen_steps: steps,
               loosen_factor: not_nan(loosen_factor, 'loosen_factor'), mmr_k: at_least(mmr_k, 1, 'mmr_k'),
               mmr_jitter: not_nan(mmr_jitter, 'mmr_jitter'), dpp_batch: at_least(dpp_batch, 1, 'dpp_batch'))
       end
@@ -124,10 +137,12 @@ module DiverseShuffle
       attr_reader :songs, :tracks, :rules
 
       def initialize(songs:, tracks:, rules:)
+        raise ArgumentError, "songs must have at most #{MAX_SONGS} items" if songs.size > MAX_SONGS
+        raise ArgumentError, "rules must have at most #{MAX_RULES} items" if rules.size > MAX_RULES
+
         @songs = songs.map { |track| track && Integer(track) }
         @tracks = Integer(tracks)
-        raise ArgumentError, 'tracks must not be negative' if @tracks.negative?
-
+        check_tracks_count!
         @rules = rules
         check!
       end
@@ -135,6 +150,11 @@ module DiverseShuffle
       def size = songs.size
 
       private
+
+      def check_tracks_count!
+        raise ArgumentError, 'tracks must not be negative' if @tracks.negative?
+        raise ArgumentError, "tracks must be at most #{MAX_TRACKS}" if @tracks > MAX_TRACKS
+      end
 
       def check!
         songs.each { check_track!(it) if it }
