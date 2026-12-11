@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>diverse_shuffle — Deterministic Diverse Shuffle for Ruby &amp; Rust</title>
+<meta name="description" content="Deterministic, seeded playlist and item shuffle for Ruby (native Rust engine + pure-Ruby twin) enforcing hard distance and attribute spacing rules via greedy, MMR, and DPP scoring.">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<link rel="canonical" href="https://lwm-luminx.github.io/diverse_shuffle/">
+<link rel="sitemap" type="application/xml" href="https://lwm-luminx.github.io/diverse_shuffle/sitemap.xml">
+<link rel="alternate" type="text/plain" href="https://lwm-luminx.github.io/diverse_shuffle/llms.txt" title="LLM Documentation Summary">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b45309'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='16' fill='%23fbfaf8'%3Eds%3C/text%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Love Wins Media Open Source">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="diverse_shuffle — Deterministic Diverse Shuffle for Ruby &amp; Rust">
+<meta property="og:description" content="Deterministic, seeded playlist and item shuffle for Ruby (native Rust engine + pure-Ruby twin) enforcing hard distance and attribute spacing rules via greedy, MMR, and DPP scoring.">
+<meta property="og:url" content="https://lwm-luminx.github.io/diverse_shuffle/">
+<meta property="og:image" content="https://lwm-luminx.github.io/diverse_shuffle/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="diverse_shuffle — Ruby gem and native Rust engine for deterministic diverse playlist and item shuffling">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="diverse_shuffle — Deterministic Diverse Shuffle for Ruby &amp; Rust">
+<meta name="twitter:description" content="Deterministic, seeded playlist and item shuffle for Ruby (native Rust engine + pure-Ruby twin) enforcing hard distance and attribute spacing rules via greedy, MMR, and DPP scoring.">
+<meta name="twitter:image" content="https://lwm-luminx.github.io/diverse_shuffle/og.png">
+<meta name="twitter:image:alt" content="diverse_shuffle — Ruby gem and native Rust engine for deterministic diverse playlist and item shuffling">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "diverse_shuffle",
+      "version": "0.1.1",
+      "description": "Deterministic, seeded playlist and item shuffle for Ruby with a native Rust engine and pure-Ruby fallback, enforcing hard distance and attribute spacing rules with greedy, MMR, and Determinantal Point Process (DPP) scoring.",
+      "url": "https://lwm-luminx.github.io/diverse_shuffle/",
+      "codeRepository": "https://github.com/lwm-luminx/diverse_shuffle",
+      "downloadUrl": "https://rubygems.org/gems/diverse_shuffle",
+      "license": "https://opensource.org/licenses/MIT",
+      "programmingLanguage": ["Ruby", "Rust"],
+      "runtimePlatform": "Ruby >= 3.4",
+      "keywords": ["ruby", "rust", "shuffle", "playlist", "diversity", "MMR", "DPP", "determinantal point process"],
+      "author": {
+        "@type": "Organization",
+        "name": "Love Wins Media, Inc.",
+        "url": "https://lovewins.media",
+        "sameAs": ["https://github.com/lwm-luminx", "https://audiencekit.com/open-source/"]
+      },
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "Love Wins Media Open Source",
+        "url": "https://lwm-luminx.github.io/"
+      }
+    }
+  ]
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fbfaf8;--panel:#f3f1ed;--text:#1d1b19;--muted:#6b665f;--line:#e4e0d9;--accent:#b45309;--accent-soft:#fef3c7;--code-bg:#f4f2ee;--kw:#9a3412;--st:#1d7a46;--co:#8a857d;--dv:#b4501a;--dt:#1f5fbf;--at:#0e7490;--wa:#b4235a}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#141316;--panel:#1c1b1f;--text:#ecebe8;--muted:#a19c95;--line:#2d2b30;--accent:#f59e0b;--accent-soft:#2e2212;--code-bg:#1b1a1e;--kw:#fdba74;--st:#7fd19b;--co:#8a857d;--dv:#f0a46b;--dt:#82b4ff;--at:#6fd3e6;--wa:#ff8db5}}
+:root[data-theme="dark"]{--bg:#141316;--panel:#1c1b1f;--text:#ecebe8;--muted:#a19c95;--line:#2d2b30;--accent:#f59e0b;--accent-soft:#2e2212;--code-bg:#1b1a1e;--kw:#fdba74;--st:#7fd19b;--co:#8a857d;--dv:#f0a46b;--dt:#82b4ff;--at:#6fd3e6;--wa:#ff8db5}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 Inter,system-ui,sans-serif}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+.wrap{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1180px;margin:0 auto}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 20px 40px max(20px,env(safe-area-inset-left,0px));border-right:1px solid var(--line)}
+nav .brand{font-weight:700;font-size:18px;margin-bottom:2px} nav .brand code{font-size:17px;background:none;padding:0}
+nav .sub{color:var(--muted);font-size:13px;margin-bottom:20px}
+nav ul{list-style:none;margin:0;padding:0} nav li{margin:0}
+nav a{display:block;color:var(--muted);font-size:13.5px;padding:3px 8px;border-radius:6px}
+nav a.top{color:var(--text);font-weight:600;font-size:14px;margin-top:10px}
+nav a.active{background:var(--accent-soft);color:var(--accent)}
+nav ul ul a{padding-left:16px}
+main{padding:40px max(16px,env(safe-area-inset-right,0px)) 80px 48px;min-width:0}
+.hero{padding-bottom:28px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.hero h1{font-size:40px;line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
+.hero p{color:var(--muted);font-size:18px;margin:0;max-width:62ch}
+.links{margin-top:14px!important;font-size:15px!important}.install{margin:18px 0 0;max-width:340px}
+.pill{display:inline-block;font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px;margin-bottom:14px}
+section{padding-top:36px;border-top:1px solid var(--line);margin-top:36px} section:first-of-type{border-top:0;margin-top:0}
+section h2.sec-title{font-size:30px;letter-spacing:-.015em;margin:0 0 12px}
+h3{font-size:21px;margin:32px 0 8px} h4{font-size:17px;margin:24px 0 6px}
+p,li{max-width:72ch}
+code{font-variant-ligatures:none;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em;background:var(--code-bg);padding:.1em .35em;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;line-height:1.55}
+pre code{font-variant-ligatures:none;background:none;padding:0;font-size:13px}
+.sourceCode span{} .kw,.cf{color:var(--kw)} .st,.vs,.ss{color:var(--st)} .co{color:var(--co);font-style:italic} .dv,.fl,.cn{color:var(--dv)} .dt{color:var(--dt)} .at,.fu{color:var(--at)} .wa{color:var(--wa)}
+.tw{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--panel);font-weight:600} tr:last-child td{border-bottom:0}
+td code{white-space:nowrap}
+.doc-footer{margin-top:64px;padding-top:24px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+.doc-footer p{margin:6px 0;max-width:none}
+@media (max-width:860px){
+ .wrap{display:block}
+ nav{position:sticky;top:0;z-index:5;height:auto;overflow-x:auto;overflow-y:hidden;white-space:nowrap;background:var(--bg);border-right:0;border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left,0px))}
+ nav .brand,nav .sub,nav ul ul{display:none} nav>ul>li{display:inline-block} nav a.top{margin:0 4px 0 0;font-size:13px}
+ main{padding:24px max(16px,env(safe-area-inset-right,0px)) 64px max(16px,env(safe-area-inset-left,0px))}
+ html{scroll-padding-top:56px} .hero h1{font-size:30px} td code{white-space:normal}
+}
+</style></head><body><div class="wrap">
+<nav aria-label="Documentation"><div class="brand"><code>diverse_shuffle</code></div><div class="sub">A seeded shuffle where neighbours aren't too alike</div><ul><li><a href="#getting-started" class="top">Getting started</a><ul><li><a href="#getting-started-install">Install</a></li><li><a href="#getting-started-use">Use</a></li></ul></li><li><a href="#modes-and-rules" class="top">Modes and rules</a><ul><li><a href="#modes-and-rules-modes">Modes</a></li><li><a href="#modes-and-rules-rules">Rules</a></li></ul></li><li><a href="#settings-and-engines" class="top">Settings and engines</a><ul><li><a href="#settings-and-engines-settings">Settings</a></li><li><a href="#settings-and-engines-engines">Engines</a></li></ul></li><li><a href="#develop-and-release" class="top">Develop and release</a><ul><li><a href="#develop-and-release-develop">Develop</a></li><li><a href="#develop-and-release-release">Release</a></li><li><a href="#develop-and-release-license">License</a></li></ul></li></ul></nav>
+<main><div class="hero"><span class="pill">v0.1.1 &middot; MIT</span><h1>diverse_shuffle</h1>
+<p>A seeded shuffle where neighbouring songs aren&rsquo;t too alike. Hard rules over distances and shared attributes, the same order for the same seed, and a Rust engine with a pure-Ruby twin that gives exactly the same result.</p>
+<pre class="install"><code>gem 'diverse_shuffle'</code></pre>
+<p class="links"><a href="https://github.com/lwm-luminx/diverse_shuffle">GitHub</a> &middot; <a href="https://rubygems.org/gems/diverse_shuffle">RubyGems</a> &middot; <a href="https://github.com/lwm-luminx/diverse_shuffle/blob/main/CHANGELOG.md">Changelog</a> &middot; <a href="https://lwm-luminx.github.io/">All LWM Open Source</a></p></div>
+<section id="getting-started"><h2 class="sec-title">Getting started</h2>
+<p>A seeded shuffle where neighbouring songs aren't too alike. You give it songs, how far apart pairs of tracks are (cosine distances from your vector store, say) and which attributes they share (voice, era, show), plus hard rules over those: how far a song must be from the songs just before it, how many of the window may share an attribute, how many songs must pass before an attribute comes back. It places every song, in an order that's the same for the same seed.</p>
+<p>The work runs in Rust (a native extension, precompiled for Linux and macOS on x86_64 and ARM). Where it isn't built, a pure-Ruby engine places the songs instead, with exactly the same result: the specs hold the two engines to each other on random pools, mode by mode, and every float is worked out in the same order on both sides.</p>
+<p>On a 500-song pool with six rules, the Rust engine places every song in about 40 to 55 ms; the Ruby engine takes about 1.1 s.</p>
+<h3 id="getting-started-install">Install</h3>
+<div class="sourceCode" id="getting-started-cb1"><pre class="sourceCode ruby"><code class="sourceCode ruby"><span id="getting-started-cb1-1">gem <span class="vs">&#39;diverse_shuffle&#39;</span></span></code></pre></div>
+<h3 id="getting-started-use">Use</h3>
+<div class="sourceCode" id="getting-started-cb2"><pre class="sourceCode ruby"><code class="sourceCode ruby"><span id="getting-started-cb2-1"><span class="fu">require</span> <span class="vs">&#39;diverse_shuffle&#39;</span></span>
+<span id="getting-started-cb2-2">E <span class="kw">=</span> <span class="dt">DiverseShuffle</span><span class="kw">::</span><span class="dt">Engine</span></span>
+<span id="getting-started-cb2-3"></span>
+<span id="getting-started-cb2-4"><span class="co"># Three tracks; four songs (two play the same track, one is a song nothing is known about).</span></span>
+<span id="getting-started-cb2-5">sound <span class="kw">=</span> E<span class="kw">::</span><span class="dt">VectorRule</span><span class="at">.new</span>(<span class="wa">weight: </span><span class="fl">1.0</span>, <span class="wa">min_distance: </span><span class="fl">0.25</span>, <span class="wa">pairs: </span><span class="kw">[[</span><span class="dv">0</span>, <span class="dv">1</span>, <span class="fl">0.42</span><span class="kw">]</span>, <span class="kw">[</span><span class="dv">0</span>, <span class="dv">2</span>, <span class="fl">0.07</span><span class="kw">]</span>, <span class="kw">[</span><span class="dv">1</span>, <span class="dv">2</span>, <span class="fl">0.6</span><span class="kw">]]</span>)</span>
+<span id="getting-started-cb2-6"><span class="co"># Per track, one list of value ids per key (here one key, the show), or nil for a track with no attributes.</span></span>
+<span id="getting-started-cb2-7">show <span class="kw">=</span> E<span class="kw">::</span><span class="dt">MatchRule</span><span class="at">.new</span>(<span class="wa">weight: </span><span class="fl">0.5</span>, <span class="wa">min_gap: </span><span class="dv">2</span>, <span class="wa">values: </span><span class="kw">[[[</span><span class="dv">7</span><span class="kw">]]</span>, <span class="kw">[[</span><span class="dv">7</span><span class="kw">]]</span>, <span class="kw">[[</span><span class="dv">3</span><span class="kw">]]]</span>)</span>
+<span id="getting-started-cb2-8">pool <span class="kw">=</span> E<span class="kw">::</span><span class="dt">Pool</span><span class="at">.new</span>(<span class="wa">songs: </span><span class="kw">[</span><span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">nil</span><span class="kw">]</span>, <span class="wa">tracks: </span><span class="dv">3</span>, <span class="wa">rules: </span><span class="kw">[</span>sound, show<span class="kw">]</span>)</span>
+<span id="getting-started-cb2-9"></span>
+<span id="getting-started-cb2-10">E<span class="at">.place</span>(pool, <span class="wa">seed: </span><span class="vs">&#39;tuesday&#39;</span>, <span class="wa">mode: :mmr</span>)</span>
+<span id="getting-started-cb2-11"><span class="co"># =&gt; [#&lt;data DiverseShuffle::Engine::Placement song=1, level=0, considered=4, rejected=0&gt;, ...]</span></span></code></pre></div>
+<p><code>song</code> is an index into <code>pool.songs</code>; <code>level</code> is how far the rules had to loosen for the song to pass (0 when they didn't); <code>considered</code> and <code>rejected</code> say how many songs were looked at for the slot and how many were ruled out.</p>
+</section><section id="modes-and-rules"><h2 class="sec-title">Modes and rules</h2>
+<h3 id="modes-and-rules-modes">Modes</h3>
+<ul>
+<li><code>:greedy</code> takes, for each slot, the first song in shuffled order that passes every hard rule.</li>
+<li><code>:mmr</code> takes the best of the first <code>mmr_k</code> passing songs by soft score (how far the song sits from the window before it, weighted per rule), plus up to <code>mmr_jitter</code> of randomness.</li>
+<li><code>:dpp</code> picks spread-out sets of <code>dpp_batch</code> songs (greedy MAP inference for a determinantal point process, with incremental Cholesky), then places each set with the greedy rules.</li>
+</ul>
+<h3 id="modes-and-rules-rules">Rules</h3>
+<ul>
+<li><code>VectorRule.new(weight:, pairs:, min_distance: nil)</code>: <code>pairs</code> are <code>[track, track, distance]</code>. A song must be at least <code>min_distance</code> from the songs it's compared with. A pair with no distance is unknown and never rules a song out.</li>
+<li><code>MatchRule.new(weight:, values:, max_same_in_window: nil, min_gap: nil)</code>: two songs are the same when they share a value on every key. Fewer than <code>max_same_in_window</code> songs of the window may be the same, and none of the last <code>min_gap</code>.</li>
+</ul>
+</section><section id="settings-and-engines"><h2 class="sec-title">Settings and engines</h2>
+<h3 id="settings-and-engines-settings">Settings</h3>
+<p><code>E::Settings.new(window: 3, compare: :window, loosen_steps: 3, loosen_factor: 0.75, mmr_k: 8, mmr_jitter: 0.15, dpp_batch: 8)</code>, passed as <code>settings:</code>.</p>
+<ul>
+<li><code>window</code>: how many songs back the hard rules and the soft score look.</li>
+<li><code>compare</code>: <code>:window</code> compares distances against every song in the window, <code>:previous</code> against the one before only.</li>
+<li><code>loosen_steps</code>, <code>loosen_factor</code>: when no song passes, the rules loosen a step at a time (distances times <code>loosen_factor</code> per step, one more same song allowed in the window, the gap one shorter); past the last step every song passes, so it never stalls.</li>
+</ul>
+<h3 id="settings-and-engines-engines">Engines</h3>
+<p><code>DiverseShuffle::Engine.engine</code> says which engine <code>place</code> uses: <code>:native</code> where the extension is loaded, else <code>:ruby</code>. Set <code>DIVERSE_SHUFFLE_ENGINE=ruby</code> to use Ruby anyway, or pass <code>engine: :ruby</code>.</p>
+</section><section id="develop-and-release"><h2 class="sec-title">Develop and release</h2>
+<h3 id="develop-and-release-develop">Develop</h3>
+<div class="sourceCode" id="develop-and-release-cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="develop-and-release-cb1-1"><span class="ex">bundle</span> install</span>
+<span id="develop-and-release-cb1-2"><span class="ex">bundle</span> exec rake compile   <span class="co"># builds the Rust extension (needs a Rust toolchain)</span></span>
+<span id="develop-and-release-cb1-3"><span class="ex">bundle</span> exec rspec          <span class="co"># specs, including the Rust engine against the Ruby one</span></span>
+<span id="develop-and-release-cb1-4"><span class="ex">cargo</span> test <span class="at">--manifest-path</span> ext/diverse_shuffle/Cargo.toml <span class="at">--no-default-features</span></span></code></pre></div>
+<h3 id="develop-and-release-release">Release</h3>
+<p>Bump <code>DiverseShuffle::Engine::VERSION</code>, add a CHANGELOG entry, merge to main and run the Release workflow (or push a <code>vX.Y.Z</code> tag). It builds the platform gems and the source gem and publishes them with RubyGems trusted publishing.</p>
+<h3 id="develop-and-release-license">License</h3>
+<p>MIT. Made by Love Wins Media, Inc.</p>
+</section>
+<footer class="doc-footer">
+<p><strong>Love Wins Media Open Source</strong> &middot; <a href="https://lwm-luminx.github.io/">Directory</a> &middot; <a href="https://lwm-luminx.github.io/velvet-align/">velvet-align</a> &middot; <a href="https://lwm-luminx.github.io/diverse_shuffle/">diverse_shuffle</a> &middot; <a href="https://lwm-luminx.github.io/retcon/">retcon</a> &middot; <a href="https://lwm-luminx.github.io/graph_query/">graph_query</a> &middot; <a href="https://garagerag.app/">Garage RAG</a></p>
+<p>MIT Licensed by <a href="https://lovewins.media">Love Wins Media, Inc.</a> &middot; <a href="https://audiencekit.com/open-source/">AudienceKit Open Source</a> &middot; <a href="https://github.com/lwm-luminx">GitHub</a> &middot; <a href="llms.txt">llms.txt</a> &middot; <a href="sitemap.xml">Sitemap</a></p>
+</footer>
+</main></div>
+<script>
+const links=[...document.querySelectorAll('nav a')];const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+const obs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const id=e.target.id;let a=map.get(id);if(!a)return;links.forEach(l=>l.classList.remove('active'));a.classList.add('active');const top=a.closest('nav>ul>li')?.querySelector('a.top');if(top&&top!==a)top.classList.add('active');}})},{rootMargin:'0px 0px -75% 0px'});
+document.querySelectorAll('section,section h3').forEach(el=>{if(el.id)obs.observe(el)});
+</script></body></html>
