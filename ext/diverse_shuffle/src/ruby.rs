@@ -74,6 +74,7 @@ fn rule(ruby: &Ruby, row: RuleRow, tracks: usize) -> Result<Rule, Error> {
 }
 
 const MAX_TRACKS: usize = 10_000;
+type PlacementRows = Vec<(usize, usize, usize, usize)>;
 
 struct PlaceJob<'a> {
     songs: &'a [Option<usize>],
@@ -82,7 +83,7 @@ struct PlaceJob<'a> {
     settings: &'a Settings,
     seed: &'a [u8],
     mode: Mode,
-    result: Option<Result<Vec<(usize, usize, usize, usize)>, String>>,
+    result: Option<Result<PlacementRows, String>>,
 }
 
 extern "C" fn run_place_without_gvl(data: *mut std::ffi::c_void) -> *mut std::ffi::c_void {
@@ -139,7 +140,8 @@ fn place(
     };
     // SAFETY: the seed's bytes are copied before releasing the GVL or running any Ruby code.
     let seed = unsafe { seed.as_slice() }.to_vec();
-    let mut job = PlaceJob { songs: &songs, tracks, rules: &rules, settings: &settings, seed: &seed, mode, result: None };
+    let mut job =
+        PlaceJob { songs: &songs, tracks, rules: &rules, settings: &settings, seed: &seed, mode, result: None };
     // SAFETY: `run_place_without_gvl` only reads/writes `job` (pure Rust data) and never calls Ruby.
     unsafe {
         rb_sys::rb_thread_call_without_gvl(
