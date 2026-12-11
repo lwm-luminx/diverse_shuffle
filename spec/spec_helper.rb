@@ -1,5 +1,12 @@
 # frozen_string_literal: true
 
+# The Ruby side's coverage; the Rust engine's comes from cargo llvm-cov (see README).
+require 'simplecov'
+SimpleCov.start do
+  skip '/spec/'
+  enable_coverage :branch
+end
+
 require 'diverse_shuffle'
 
 RSpec.configure do |config|

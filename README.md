@@ -88,6 +88,22 @@ bundle exec rspec          # specs, including the Rust engine against the Ruby o
 cargo test --manifest-path ext/diverse_shuffle/Cargo.toml --no-default-features
 ```
 
+Coverage: `bundle exec rspec` writes the Ruby side's line and branch coverage to `coverage/` (SimpleCov). The Rust
+engine's comes from [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov), counting both the Rust tests and the
+specs that call the compiled extension:
+
+```sh
+source <(cargo llvm-cov show-env --export-prefix)
+cargo llvm-cov clean --workspace
+bundle exec rake compile && bundle exec rspec && cargo test --workspace
+llvm-profdata merge -sparse target/*.profraw -o target/ds.profdata
+llvm-cov report lib/diverse_shuffle/diverse_shuffle.so -object "$(ls -t target/debug/deps/diverse_shuffle-* | grep -v '\.d$' | head -1)" \
+  -instr-profile=target/ds.profdata -ignore-filename-regex='/(\.cargo|rustc)/'
+```
+
+`llvm-profdata` and `llvm-cov` come with `rustup component add llvm-tools-preview` (under the toolchain's
+`lib/rustlib/<target>/bin`).
+
 ## Release
 
 Bump `DiverseShuffle::Engine::VERSION`, add a CHANGELOG entry, merge to main and run the Release workflow (or push

@@ -10,3 +10,4 @@ gem 'rb_sys', '~> 0.9'
 gem 'rspec', '~> 3.13'
 gem 'rubocop', '~> 1.70', require: false
 gem 'rubocop-rspec', '~> 3.0', require: false
+gem 'simplecov', require: false
