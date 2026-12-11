@@ -73,6 +73,34 @@ fn rule(ruby: &Ruby, row: RuleRow, tracks: usize) -> Result<Rule, Error> {
     }
 }
 
+const MAX_TRACKS: usize = 10_000;
+type PlacementRows = Vec<(usize, usize, usize, usize)>;
+
+struct PlaceJob<'a> {
+    songs: &'a [Option<usize>],
+    tracks: usize,
+    rules: &'a [Rule],
+    settings: &'a Settings,
+    seed: &'a [u8],
+    mode: Mode,
+    result: Option<Result<PlacementRows, String>>,
+}
+
+extern "C" fn run_place_without_gvl(data: *mut std::ffi::c_void) -> *mut std::ffi::c_void {
+    // SAFETY: `data` points to a live `PlaceJob` on the caller's stack for the duration of
+    // `rb_thread_call_without_gvl`. No Ruby APIs are touched while the GVL is released.
+    let job = unsafe { &mut *(data as *mut PlaceJob<'_>) };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Engine::new(job.songs, job.tracks, job.rules, job.settings, job.seed)
+            .place(job.mode)
+            .into_iter()
+            .map(|p| (p.song, p.level, p.considered, p.rejected))
+            .collect()
+    }));
+    job.result = Some(outcome.map_err(|_| "diverse_shuffle native engine panicked".to_string()));
+    std::ptr::null_mut()
+}
+
 fn place(
     ruby: &Ruby,
     songs: Vec<i64>,
@@ -83,6 +111,9 @@ fn place(
     mode: i64,
 ) -> Result<Vec<(usize, usize, usize, usize)>, Error> {
     let tracks = usize::try_from(tracks).map_err(|_| argument_error(ruby, "tracks must not be negative"))?;
+    if tracks > MAX_TRACKS {
+        return Err(argument_error(ruby, format!("tracks must be at most {MAX_TRACKS}")));
+    }
     let songs = songs
         .into_iter()
         .map(|index| if index < 0 { Ok(None) } else { track(ruby, index, tracks).map(Some) })
@@ -107,10 +138,22 @@ fn place(
         2 => Mode::Dpp,
         _ => return Err(argument_error(ruby, "mode must be 0, 1 or 2")),
     };
-    // SAFETY: the seed's bytes are copied before any Ruby code can run again.
+    // SAFETY: the seed's bytes are copied before releasing the GVL or running any Ruby code.
     let seed = unsafe { seed.as_slice() }.to_vec();
-    let placements = Engine::new(&songs, tracks, &rules, &settings, &seed).place(mode);
-    Ok(placements.into_iter().map(|p| (p.song, p.level, p.considered, p.rejected)).collect())
+    let mut job =
+        PlaceJob { songs: &songs, tracks, rules: &rules, settings: &settings, seed: &seed, mode, result: None };
+    // SAFETY: `run_place_without_gvl` only reads/writes `job` (pure Rust data) and never calls Ruby.
+    unsafe {
+        rb_sys::rb_thread_call_without_gvl(
+            Some(run_place_without_gvl),
+            (&mut job as *mut PlaceJob<'_>).cast(),
+            None,
+            std::ptr::null_mut(),
+        );
+    }
+    job.result
+        .unwrap_or_else(|| Err("diverse_shuffle native engine returned no result".to_string()))
+        .map_err(|msg| Error::new(ruby.exception_runtime_error(), msg))
 }
 
 #[magnus::init]
