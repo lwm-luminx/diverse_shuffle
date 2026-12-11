@@ -12,7 +12,10 @@ crate-type = ["cdylib", "rlib"]
 [features]
 # The Ruby glue. `cargo test --no-default-features` tests the engine alone, with nothing to link against Ruby.
 default = ["ruby"]
-ruby = ["dep:magnus"]
+ruby = ["dep:magnus", "dep:rb-sys"]
 
 [dependencies]
 magnus = { version = "0.8", optional = true }
+# rb-sys 0.9.130 ships no precompiled stable-API bindings for Ruby 4.1 yet, so compile them from the Ruby headers
+# for a Ruby it doesn't know (needs only the C compiler the extension already uses).
+rb-sys = { version = "0.9", optional = true, features = ["stable-api-compiled-fallback"] }
