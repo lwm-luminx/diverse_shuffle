@@ -13,6 +13,8 @@ other on random pools, mode by mode, and every float is worked out in the same o
 On a 500-song pool with six rules, the Rust engine places every song in about 40 to 55 ms; the Ruby engine takes
 about 1.1 s.
 
+The full docs are at https://lwm-luminx.github.io/diverse_shuffle/.
+
 ## Install
 
 ```ruby
