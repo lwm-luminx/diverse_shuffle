@@ -5,6 +5,26 @@
 /// Distance assumed when nothing is known, for the soft score.
 const UNKNOWN: f64 = 0.5;
 
+/// Upper bounds on pool and tuning sizes so dense `tracks * tracks` allocations stay bounded.
+pub const MAX_TRACKS: usize = 4_096;
+pub const MAX_SONGS: usize = 4_096;
+pub const MAX_RULES: usize = 64;
+pub const MAX_LOOSEN_STEPS: usize = 256;
+
+pub(crate) fn matrix_len(tracks: usize) -> Option<usize> {
+    if tracks > MAX_TRACKS {
+        return None;
+    }
+    tracks.checked_mul(tracks)
+}
+
+pub(crate) fn matrix_slot(tracks: usize, first: usize, second: usize) -> Option<usize> {
+    if first >= tracks || second >= tracks {
+        return None;
+    }
+    first.checked_mul(tracks)?.checked_add(second)
+}
+
 /// The seeded generator: SplitMix64, seeded by the 64-bit FNV-1a hash of the seed text.
 pub struct Rng {
     state: u64,
@@ -99,12 +119,25 @@ pub(crate) fn has_uniform_keys(values: &[Option<Vec<Vec<i64>>>]) -> bool {
 
 impl Rule {
     pub fn vector(weight: f64, min_distance: Option<f64>, tracks: usize, pairs: &[(usize, usize, f64)]) -> Self {
-        let cells = tracks.checked_mul(tracks).expect("track matrix size overflow");
-        let mut matrix = vec![None; cells];
+        let len = matrix_len(tracks).expect("tracks exceeds MAX_TRACKS");
+        let mut matrix = vec![None; len];
         for &(a, b, distance) in pairs {
-            matrix[a * tracks + b] = Some(distance);
-            matrix[b * tracks + a].get_or_insert(distance);
+            let ab = matrix_slot(tracks, a, b).expect("track out of range");
+            let ba = matrix_slot(tracks, b, a).expect("track out of range");
+            matrix[ab] = Some(distance);
+            matrix[ba].get_or_insert(distance);
         }
+        Self::vector_from_matrix(weight, min_distance, tracks, matrix)
+    }
+
+    pub(crate) fn vector_from_matrix(
+        weight: f64,
+        min_distance: Option<f64>,
+        tracks: usize,
+        matrix: Vec<Option<f64>>,
+    ) -> Self {
+        let len = matrix_len(tracks).expect("tracks exceeds MAX_TRACKS");
+        assert_eq!(matrix.len(), len, "a VectorRule matrix must have tracks * tracks cells");
         Rule { weight, min_distance, max_same_in_window: None, min_gap: None, kind: RuleKind::Vector { matrix } }
     }
 
@@ -201,8 +234,13 @@ impl<'a> Engine<'a> {
         settings: &'a Settings,
         seed: &[u8],
     ) -> Self {
+        let matrix_size = matrix_len(tracks).expect("tracks exceeds MAX_TRACKS");
+        assert!(songs.len() <= MAX_SONGS, "songs exceeds MAX_SONGS");
+        assert!(rules.len() <= MAX_RULES, "rules exceeds MAX_RULES");
+        assert!(settings.loosen_steps <= MAX_LOOSEN_STEPS, "loosen_steps exceeds MAX_LOOSEN_STEPS");
         assert!(settings.mmr_k >= 1, "mmr_k must be at least 1");
         assert!(settings.dpp_batch >= 1, "dpp_batch must be at least 1");
+        assert!(songs.iter().flatten().all(|&track| track < tracks), "track out of range");
         let levels = (0..=settings.loosen_steps)
             .map(|level| {
                 rules.iter().map(|rule| Limits::loosened(rule, level as i64, settings.loosen_factor)).collect()
@@ -211,7 +249,10 @@ impl<'a> Engine<'a> {
         let attrs = rules
             .iter()
             .map(|rule| match &rule.kind {
-                RuleKind::Vector { .. } => Vec::new(),
+                RuleKind::Vector { matrix } => {
+                    assert_eq!(matrix.len(), matrix_size, "a VectorRule matrix must have tracks * tracks cells");
+                    Vec::new()
+                }
                 RuleKind::Match { values } => {
                     assert_eq!(values.len(), tracks, "a MatchRule needs values for every track");
                     assert!(has_uniform_keys(values), "every track of a MatchRule needs the same keys");
@@ -223,7 +264,7 @@ impl<'a> Engine<'a> {
             })
             .collect();
         let same =
-            rules.iter().map(|rule| if rule.is_vector() { Vec::new() } else { vec![UNSET; tracks * tracks] }).collect();
+            rules.iter().map(|rule| if rule.is_vector() { Vec::new() } else { vec![UNSET; matrix_size] }).collect();
         Engine { settings, rng: Rng::new(seed), songs, tracks, rules, levels, attrs, same }
     }
 
@@ -258,7 +299,8 @@ impl<'a> Engine<'a> {
     }
 
     fn place_one(&mut self, remaining: &[usize], history: &[usize], mode: Mode) -> Placement {
-        for level in 0..=(self.settings.loosen_steps + 1) {
+        let max_level = self.settings.loosen_steps.checked_add(1).expect("loosen_steps overflow");
+        for level in 0..=max_level {
             let (passing, rejected) = self.candidates(remaining, history, level, mode);
             if passing.is_empty() {
                 continue;
@@ -276,7 +318,7 @@ impl<'a> Engine<'a> {
 
     fn candidates(&mut self, remaining: &[usize], history: &[usize], level: usize, mode: Mode) -> (Vec<usize>, usize) {
         let limit = if mode == Mode::Mmr { self.settings.mmr_k } else { 1 };
-        let mut passing = Vec::new();
+        let mut passing = Vec::with_capacity(limit.min(remaining.len()));
         let mut rejected = 0;
         for &song in remaining {
             if level > self.settings.loosen_steps || self.passes(song, history, level) {
@@ -654,5 +696,36 @@ mod tests {
             placed.sort_unstable();
             assert_eq!(placed, (0..20).collect::<Vec<_>>());
         }
+    }
+
+    #[test]
+    fn checks_matrix_len_bounds_and_multiplication_overflow() {
+        assert_eq!(matrix_len(0), Some(0));
+        assert_eq!(matrix_len(MAX_TRACKS), Some(MAX_TRACKS * MAX_TRACKS));
+        assert_eq!(matrix_len(MAX_TRACKS + 1), None);
+        assert_eq!(matrix_len(usize::MAX), None);
+        if usize::BITS == 64 {
+            assert_eq!(matrix_len(1usize << 32), None);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "tracks exceeds MAX_TRACKS")]
+    fn rejects_vector_rule_exceeding_max_tracks() {
+        let _ = Rule::vector(1.0, None, MAX_TRACKS + 1, &[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "tracks exceeds MAX_TRACKS")]
+    fn rejects_engine_exceeding_max_tracks() {
+        let settings = default_settings();
+        let _ = Engine::new(&[], MAX_TRACKS + 1, &[], &settings, b"s");
+    }
+
+    #[test]
+    #[should_panic(expected = "loosen_steps exceeds MAX_LOOSEN_STEPS")]
+    fn rejects_engine_exceeding_max_loosen_steps() {
+        let settings = Settings { loosen_steps: MAX_LOOSEN_STEPS + 1, ..default_settings() };
+        let _ = Engine::new(&[], 0, &[], &settings, b"s");
     }
 }

@@ -251,5 +251,56 @@ RSpec.describe DiverseShuffle::Engine do
       expect { native.place([0], 2, [[1, 1.0, nil, 1, -1, [], [[[1]]]]], valid, 's', 0) }
         .to raise_error(ArgumentError, /a MatchRule needs values for every track/)
     end
+
+    it 'refuses track, song, rule and loosen_steps counts past the allocation bounds in Native.place' do
+      native = described_class::Native
+      valid = [3, false, 3, 0.75, 8, 0.15, 8]
+
+      expect { native.place([], described_class::MAX_TRACKS + 1, [], valid, 's', 0) }
+        .to raise_error(ArgumentError, /tracks must be at most #{described_class::MAX_TRACKS}/)
+      expect { native.place([], 1 << 32, [], valid, 's', 0) }
+        .to raise_error(ArgumentError, /tracks must be at most #{described_class::MAX_TRACKS}/)
+      expect { native.place([], (1 << 63) - 1, [], valid, 's', 0) }
+        .to raise_error(ArgumentError, /tracks must be at most #{described_class::MAX_TRACKS}/)
+      expect { native.place(Array.new(described_class::MAX_SONGS + 1, -1), 0, [], valid, 's', 0) }
+        .to raise_error(ArgumentError, /songs must have at most #{described_class::MAX_SONGS} items/)
+      expect { native.place([], 0, Array.new(described_class::MAX_RULES + 1), valid, 's', 0) }
+        .to raise_error(ArgumentError, /rules must have at most #{described_class::MAX_RULES} items/)
+      expect { native.place([], 0, [], [3, false, described_class::MAX_LOOSEN_STEPS + 1, 0.75, 8, 0.15, 8], 's', 0) }
+        .to raise_error(ArgumentError, /loosen_steps must be at most #{described_class::MAX_LOOSEN_STEPS}/)
+    end
+
+    it 'releases the GVL so Ruby threads run while shuffles execute' do
+      pool = PoolMaker.pool(Random.new(99), songs: 250, tracks: 120)
+      settings = described_class::Settings.new(dpp_batch: 12)
+      ticks = Queue.new
+      running = true
+      ticker = Thread.new do
+        while running
+          ticks << true
+          Thread.pass
+        end
+      end
+      workers = Array.new(4) do |i|
+        Thread.new { placements(pool, engine: :native, seed: "gvl-#{i}", mode: :dpp, settings:) }
+      end
+      results = workers.map(&:value)
+      running = false
+      ticker.join
+
+      expect(results.map(&:size)).to all(eq(250))
+      expect(ticks.size).to be > 0
+    end
+  end
+
+  it 'enforces MAX_TRACKS, MAX_SONGS, MAX_RULES and MAX_LOOSEN_STEPS on Pool and Settings' do
+    expect { described_class::Pool.new(songs: [], tracks: described_class::MAX_TRACKS + 1, rules: []) }
+      .to raise_error(ArgumentError, /tracks must be at most #{described_class::MAX_TRACKS}/)
+    expect { described_class::Pool.new(songs: Array.new(described_class::MAX_SONGS + 1), tracks: 0, rules: []) }
+      .to raise_error(ArgumentError, /songs must have at most #{described_class::MAX_SONGS} items/)
+    expect { described_class::Pool.new(songs: [], tracks: 0, rules: Array.new(described_class::MAX_RULES + 1)) }
+      .to raise_error(ArgumentError, /rules must have at most #{described_class::MAX_RULES} items/)
+    expect { described_class::Settings.new(loosen_steps: described_class::MAX_LOOSEN_STEPS + 1) }
+      .to raise_error(ArgumentError, /loosen_steps must be at most #{described_class::MAX_LOOSEN_STEPS}/)
   end
 end

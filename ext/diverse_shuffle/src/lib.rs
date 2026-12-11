@@ -3,7 +3,7 @@
 
 mod engine;
 
-pub use engine::{Engine, Mode, Placement, Rng, Rule, Settings};
+pub use engine::{Engine, Mode, Placement, Rng, Rule, Settings, MAX_LOOSEN_STEPS, MAX_RULES, MAX_SONGS, MAX_TRACKS};
 
 #[cfg(feature = "ruby")]
 mod ruby;
